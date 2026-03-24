@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Workflow Analytics</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0c10;color:#e1e4e8;min-height:100vh}
+
+/* Navigation */
+.nav{background:#161b22;border-bottom:1px solid #30363d;padding:0 24px;display:flex;align-items:center;gap:0;position:sticky;top:0;z-index:100}
+.nav h1{font-size:16px;color:#fff;padding:12px 16px 12px 0;border-right:1px solid #30363d;margin-right:8px;white-space:nowrap}
+.nav-btn{background:none;border:none;color:#8b949e;padding:12px 16px;cursor:pointer;font-size:13px;border-bottom:2px solid transparent;transition:all .15s}
+.nav-btn:hover{color:#e1e4e8}
+.nav-btn.active{color:#58a6ff;border-bottom-color:#58a6ff}
+.tab{display:none;padding:24px;max-width:1500px;margin:0 auto}
+.tab.active{display:block}
+
+/* Cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:20px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:14px}
+.card .l{font-size:10px;color:#8b949e;text-transform:uppercase;letter-spacing:.5px}
+.card .v{font-size:26px;font-weight:700;margin-top:2px}
+.card .sub{font-size:10px;color:#484f58;margin-top:2px}
+
+/* Colors */
+.haiku{color:#7ee787}.sonnet{color:#79c0ff}.opus{color:#d2a8ff}
+.neutral{color:#e1e4e8}.error{color:#f85149}.warn{color:#d29922}.ok{color:#3fb950}.cost{color:#f0883e}
+
+/* Sections */
+.sec{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:18px;margin-bottom:14px}
+.sec h2{font-size:14px;margin-bottom:10px;color:#fff;display:flex;align-items:center;gap:8px}
+.sec h2 .badge{font-size:10px;background:#30363d;padding:2px 8px;border-radius:10px;color:#8b949e}
+.cb{position:relative;height:220px}
+.cb.tall{height:300px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:900px){.row,.row3{grid-template-columns:1fr}}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:#8b949e;border-bottom:1px solid #30363d;padding:5px 8px;font-weight:500;white-space:nowrap}
+td{padding:5px 8px;border-bottom:1px solid #21262d;word-break:break-all}
+tr:hover{background:#1c2128}
+code{background:#21262d;padding:1px 5px;border-radius:3px;font-size:11px}
+
+/* Tags */
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600}
+.tag.haiku{background:#238636;color:#fff}.tag.sonnet{background:#1f6feb;color:#fff}.tag.opus{background:#8b5cf6;color:#fff}.tag.inherited{background:#30363d;color:#8b949e}
+
+/* Recommendations */
+.rec{padding:12px 16px;border-radius:6px;margin-bottom:8px;font-size:12px;line-height:1.6;border-left:3px solid}
+.rec.high{background:#2d1300;border-color:#f85149}
+.rec.medium{background:#2d1b00;border-color:#d29922}
+.rec.low{background:#0c2d6b;border-color:#58a6ff}
+.rec.ok-sev{background:#0d2818;border-color:#3fb950}
+.rec .title{font-weight:600;font-size:13px}
+.rec .detail{color:#8b949e;margin:4px 0}
+.rec .action{color:#58a6ff;font-style:italic}
+.rec .type-badge{font-size:9px;padding:1px 6px;border-radius:8px;text-transform:uppercase;letter-spacing:.5px;margin-left:6px}
+.rec .type-badge.pattern{background:#3d1f00;color:#f0883e}
+.rec .type-badge.efficiency{background:#0c2d6b;color:#58a6ff}
+.rec .type-badge.cost{background:#2d1300;color:#f85149}
+.rec .type-badge.quality{background:#1a0d36;color:#d2a8ff}
+
+/* Compliance bar */
+.comp-row{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:12px}
+.comp-label{width:80px;text-align:right;color:#8b949e}
+.comp-bar{flex:1;height:18px;background:#21262d;border-radius:4px;overflow:hidden;position:relative}
+.comp-fill{height:100%;border-radius:4px;transition:width .3s}
+.comp-pct{width:45px;font-weight:600;font-size:11px}
+
+.empty{color:#484f58;font-size:12px;padding:10px 0}
+.note{font-size:11px;color:#484f58;margin-top:8px}
+
+/* Score indicator */
+.score-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+pre.copyable{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:12px;font-size:11px;overflow-x:auto;white-space:pre-wrap;line-height:1.6;color:#c9d1d9}
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <h1>AI Analytics</h1>
+  <button class="nav-btn active" onclick="showTab('overview')">Overview</button>
+  <button class="nav-btn" onclick="showTab('insights')">Insights</button>
+  <button class="nav-btn" onclick="showTab('agents')">Agents</button>
+  <button class="nav-btn" onclick="showTab('tools')">Tools</button>
+  <button class="nav-btn" onclick="showTab('compliance')">Compliance</button>
+  <button class="nav-btn" onclick="showTab('deep')">Deep Insights</button>
+    <button class="nav-btn" onclick="showTab('claudemd')">CLAUDE.md</button>
+</div>
+
+<!-- ═══════════════════════ OVERVIEW TAB ═══════════════════════ -->
+<div id="overview" class="tab active">
+  <div class="grid">
+    <div class="card"><div class="l">Total Agents</div><div class="v neutral">664</div></div>
+    <div class="card"><div class="l">Sessions</div><div class="v neutral">109</div></div>
+    <div class="card"><div class="l">Est. Cost</div><div class="v cost">hidden</div><div class="sub">cost hidden in public view</div></div>
+    <div class="card"><div class="l">Haiku</div><div class="v haiku">258</div><div class="sub">$0.52</div></div>
+    <div class="card"><div class="l">Sonnet</div><div class="v sonnet">210</div><div class="sub">$1.68</div></div>
+    <div class="card"><div class="l">Opus</div><div class="v opus">126</div><div class="sub">$5.06</div></div>
+    <div class="card"><div class="l">Failed Edits</div><div class="v ok">0</div></div>
+    <div class="card"><div class="l">Bash Errors</div><div class="v ok">0</div></div>
+  </div>
+
+  <div class="sec"><h2>Daily Activity by Model</h2><div class="cb tall"><canvas id="dailyStacked"></canvas></div></div>
+
+  <div class="row">
+    <div class="sec"><h2>Model Distribution</h2><div class="cb"><canvas id="modelDoughnut"></canvas></div></div>
+    <div class="sec"><h2>Agent Types</h2><div class="cb"><canvas id="agentDoughnut"></canvas></div></div>
+  </div>
+
+  <div class="row">
+    <div class="sec"><h2>Cost by Model</h2><div class="cb"><canvas id="costByModel"></canvas></div></div>
+    <div class="sec"><h2>Cost by Agent Type</h2><div class="cb"><canvas id="costByType"></canvas></div></div>
+  </div>
+
+  <div class="sec"><h2>Daily Estimated Cost</h2><div class="cb"><canvas id="dailyCost"></canvas></div></div>
+</div>
+
+<!-- ═══════════════════════ INSIGHTS TAB ═══════════════════════ -->
+<div id="insights" class="tab">
+  <div class="sec">
+    <h2>Actionable Recommendations <span class="badge">12</span></h2>
+    <div id="recsContainer"></div>
+  </div>
+
+  <div class="row">
+    <div class="sec">
+      <h2>Repeated Searches <span class="badge">agents re-searching the same patterns</span></h2>
+      <table><thead><tr><th>Pattern</th><th>Times</th></tr></thead><tbody id="repeatsTable"></tbody></table>
+      <p class="note">Patterns searched &gt;1x in the same session. High counts = agents don't know where to look.</p>
+    </div>
+    <div class="sec">
+      <h2>Model Selection Issues <span class="badge">6</span></h2>
+      <div id="modelIssues" style="max-height:400px;overflow-y:auto"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ AGENTS TAB ═══════════════════════ -->
+<div id="agents" class="tab">
+  <div class="row">
+    <div class="sec"><h2>Agents per Session</h2><div class="cb"><canvas id="sessionHist"></canvas></div></div>
+    <div class="sec"><h2>Skill Usage</h2><div class="cb"><canvas id="skillChart"></canvas></div></div>
+  </div>
+
+  <div class="sec">
+    <h2>Recent Agents <span class="badge">last 40</span></h2>
+    <div style="overflow-x:auto">
+      <table><thead><tr><th>Model</th><th>Agent</th><th>Tokens</th><th>Duration</th><th>In</th><th>Out</th><th>Description</th></tr></thead>
+      <tbody id="agentsTable"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ TOOLS TAB ═══════════════════════ -->
+<div id="tools" class="tab">
+  <div class="row">
+    <div class="sec"><h2>Tool Usage</h2><div class="cb"><canvas id="toolBar"></canvas></div></div>
+    <div class="sec"><h2>Pattern Reads</h2><div class="cb"><canvas id="patternBar"></canvas></div></div>
+  </div>
+
+  <div class="row">
+    <div class="sec">
+      <h2>File Edit Hotspots <span class="badge">top 15</span></h2>
+      <table><thead><tr><th>File</th><th>Edits</th></tr></thead><tbody id="hotspotsTable"></tbody></table>
+    </div>
+    <div class="sec">
+      <h2>Bash Errors <span class="badge">recent</span></h2>
+      <table><thead><tr><th>Command</th><th>Error</th></tr></thead><tbody id="bashTable"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ COMPLIANCE TAB ═══════════════════════ -->
+<div id="compliance" class="tab">
+  <div class="sec">
+    <h2>Pattern Compliance by Layer</h2>
+    <p class="note" style="margin-bottom:14px">% of edits to .layer.* files where the relevant pattern was read first in that session.</p>
+    <div id="compBars"></div>
+  </div>
+
+  <div class="row">
+    <div class="sec">
+      <h2>Most Read Patterns</h2>
+      <table><thead><tr><th>Pattern</th><th>Reads</th></tr></thead><tbody id="patternsTable"></tbody></table>
+    </div>
+    <div class="sec">
+      <h2>Skills Invoked</h2>
+      <table><thead><tr><th>Skill</th><th>Uses</th></tr></thead><tbody id="skillsTable"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ DEEP INSIGHTS TAB ═══════════════════════ -->
+<div id="deep" class="tab">
+
+  <!-- Session Health -->
+  <div class="grid">
+    <div class="card"><div class="l">Productive</div><div class="v ok">26</div></div>
+    <div class="card"><div class="l">Normal</div><div class="v neutral">60</div></div>
+    <div class="card"><div class="l">Struggling</div><div class="v warn">20</div></div>
+    <div class="card"><div class="l">Wasteful</div><div class="v error">0</div></div>
+    <div class="card"><div class="l">Avg Searches Before Edit</div><div class="v neutral">7.9</div></div>
+    <div class="card"><div class="l">Potential Savings</div><div class="v ok">$520.30</div></div>
+  </div>
+
+  <div class="sec"><h2>Session Health Over Time</h2><div class="cb"><canvas id="healthLine"></canvas></div></div>
+
+  <!-- Session Scores Table -->
+  <div class="sec">
+    <h2>Session Scoreboard <span class="badge">scored by productivity, efficiency, quality, compliance</span></h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Date</th><th>Session</th><th>Status</th><th>Score</th><th>Agents</th><th>Edits</th><th>Searches</th><th>Repeated</th><th>Failed</th><th>Patterns</th><th>Files</th><th>Cost</th></tr></thead>
+        <tbody id="sessionsTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Search Storms -->
+  <div class="sec">
+    <h2>Search Storms <span class="badge">sessions with 5+ searches before first edit</span></h2>
+    <p class="note" style="margin-bottom:10px">These sessions spent excessive time searching before producing output. Fix by adding file paths to skills.</p>
+    <table>
+      <thead><tr><th>Date</th><th>Session</th><th>Searches</th><th>Reads</th><th>Edits</th><th>Top Searched Patterns</th></tr></thead>
+      <tbody id="stormsTable"></tbody>
+    </table>
+  </div>
+
+  <!-- Cost Savings -->
+  <div class="sec">
+    <h2>Cost Savings Opportunities</h2>
+    <div id="savingsContainer"></div>
+  </div>
+
+  <!-- CLAUDE.md Suggestions -->
+  <div class="sec">
+    <h2>Auto-Generated CLAUDE.md Suggestions <span class="badge">copy-paste ready</span></h2>
+    <p class="note" style="margin-bottom:10px">Based on the most frequently re-searched patterns. Add these to CLAUDE.md or relevant skills to eliminate redundant searches.</p>
+    <div id="claudeSuggestions"></div>
+  </div>
+
+  <!-- Skill Improvement Suggestions -->
+  <div class="sec">
+    <h2>Skill Improvement Suggestions</h2>
+    <p class="note" style="margin-bottom:10px">Based on pattern compliance gaps. These skills should enforce pattern reads before edits.</p>
+    <div id="skillSuggestions"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ CLAUDE.MD TAB ═══════════════════════ -->
+<div id="claudemd" class="tab">
+  <div class="grid">
+    <div class="card"><div class="l">CLAUDE.md Sections</div><div class="v neutral">9</div></div>
+    <div class="card"><div class="l">Improvements Found</div><div class="v warn">3</div></div>
+    <div class="card"><div class="l">High Severity</div><div class="v error">1</div></div>
+    <div class="card"><div class="l">Medium Severity</div><div class="v warn">2</div></div>
+  </div>
+
+  <div class="sec">
+    <h2>Current CLAUDE.md Structure</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+      <span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Interaction Rules</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Project Overview</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Repository Structure</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Commands</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Architecture Principles</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">List of Patterns and rules with their path relative to the project root</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Subagent Delegation</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Import Path Aliases</span><span style="background:#21262d;padding:4px 10px;border-radius:4px;font-size:11px">Conventions</span>
+    </div>
+    <p class="note">File: .claude/CLAUDE.md &middot; 309 lines</p>
+  </div>
+
+  <div class="sec">
+    <h2>Data-Driven Improvement Suggestions <span class="badge">cross-referenced with hook data</span></h2>
+    <p class="note" style="margin-bottom:14px">Each suggestion is backed by actual agent behavior data from your hooks. High severity = biggest impact.</p>
+    <div id="claudeImprovements"></div>
+  </div>
+</div>
+
+<script>
+// ─── Theme ───
+const C = {
+  haiku:'#7ee787', sonnet:'#79c0ff', opus:'#d2a8ff', inherited:'#484f58',
+  green:'#3fb950', yellow:'#d29922', red:'#f85149', blue:'#58a6ff', orange:'#f0883e', purple:'#bc8cff'
+};
+const co = {responsive:true, maintainAspectRatio:false};
+const lc = {color:'#e1e4e8'};
+const tc = {color:'#8b949e'};
+const gc = {color:'#21262d'};
+
+// ─── Tab Navigation ───
+function showTab(id) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ─── Daily Stacked Bar (by model) ───
+new Chart(document.getElementById('dailyStacked'), {
+  type: 'bar',
+  data: {
+    labels: ["2026-02-18", "2026-02-19", "2026-02-20", "2026-02-23", "2026-02-25", "2026-02-26", "2026-02-27", "2026-03-02", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-09", "2026-03-10", "2026-03-11", "2026-03-12", "2026-03-13", "2026-03-16", "2026-03-17", "2026-03-18", "2026-03-19", "2026-03-20", "2026-03-23"],
+    datasets: [
+      {label:'Haiku', data:[17, 11, 29, 7, 4, 11, 22, 11, 14, 2, 0, 0, 11, 11, 34, 11, 14, 10, 7, 10, 6, 16], backgroundColor:C.haiku, borderRadius:2},
+      {label:'Sonnet', data:[10, 13, 24, 0, 1, 6, 5, 0, 3, 0, 0, 0, 16, 22, 14, 2, 8, 1, 5, 36, 14, 30], backgroundColor:C.sonnet, borderRadius:2},
+      {label:'Opus', data:[6, 4, 5, 0, 0, 2, 0, 12, 5, 0, 0, 0, 1, 17, 19, 3, 9, 5, 9, 14, 4, 11], backgroundColor:C.opus, borderRadius:2},
+      {label:'Inherited', data:[0, 0, 0, 0, 0, 0, 0, 0, 0, 58, 1, 10, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], backgroundColor:C.inherited, borderRadius:2},
+    ]
+  },
+  options: {...co, scales:{x:{stacked:true,ticks:tc,grid:{display:false}},y:{stacked:true,ticks:tc,grid:gc}}, plugins:{legend:{labels:lc}}}
+});
+
+// ─── Model Doughnut ───
+new Chart(document.getElementById('modelDoughnut'), {
+  type:'doughnut',
+  data:{labels:["Haiku", "Sonnet", "Opus", "Inherited"], datasets:[{data:[258, 210, 126, 70], backgroundColor:[C.haiku,C.sonnet,C.opus,C.inherited], borderWidth:0}]},
+  options:{...co, plugins:{legend:{position:'right',labels:lc}}}
+});
+
+// ─── Agent Type Doughnut ───
+const typeColors = [C.green, C.sonnet, C.yellow, C.opus, C.orange, C.red, C.purple, C.inherited];
+new Chart(document.getElementById('agentDoughnut'), {
+  type:'doughnut',
+  data:{labels:["Explore", "unknown", "general-purpose", "superpowers:code-reviewer", "Plan", "claude-code-guide"], datasets:[{data:[282, 225, 136, 13, 5, 3], backgroundColor:typeColors.slice(0,6), borderWidth:0}]},
+  options:{...co, plugins:{legend:{position:'right',labels:lc}}}
+});
+
+// ─── Cost by Model ───
+const mc = [{"model": "opus", "cost": 5.06}, {"model": "sonnet", "cost": 1.68}, {"model": "haiku", "cost": 0.52}, {"model": "inherited", "cost": 0.48}];
+new Chart(document.getElementById('costByModel'), {
+  type:'bar',
+  data:{labels:mc.map(d=>d.model), datasets:[{data:mc.map(d=>d.cost), backgroundColor:[C.haiku,C.sonnet,C.opus,C.inherited,C.orange].slice(0,mc.length), borderRadius:4}]},
+  options:{...co, indexAxis:'y', scales:{x:{ticks:{...tc,callback:v=>'$'+v},grid:gc},y:{ticks:tc,grid:{display:false}}}, plugins:{legend:{display:false}}}
+});
+
+// ─── Cost by Type ───
+const tcc = [{"type": "unknown", "cost": 5.48}, {"type": "Explore", "cost": 1.16}, {"type": "general-purpose", "cost": 0.94}, {"type": "superpowers:code-reviewer", "cost": 0.14}, {"type": "Plan", "cost": 0.02}, {"type": "claude-code-guide", "cost": 0.01}];
+new Chart(document.getElementById('costByType'), {
+  type:'bar',
+  data:{labels:tcc.map(d=>d.type), datasets:[{data:tcc.map(d=>d.cost), backgroundColor:typeColors, borderRadius:4}]},
+  options:{...co, indexAxis:'y', scales:{x:{ticks:{...tc,callback:v=>'$'+v},grid:gc},y:{ticks:tc,grid:{display:false}}}, plugins:{legend:{display:false}}}
+});
+
+// ─── Daily Cost ───
+const dc = [{"date": "2026-02-18", "cost": 0.0}, {"date": "2026-02-19", "cost": 0.0}, {"date": "2026-02-20", "cost": 0.0}, {"date": "2026-02-23", "cost": 0.0}, {"date": "2026-02-25", "cost": 0.0}, {"date": "2026-02-26", "cost": 0.0}, {"date": "2026-02-27", "cost": 0.0}, {"date": "2026-03-02", "cost": 0.4298}, {"date": "2026-03-04", "cost": 0.2875}, {"date": "2026-03-05", "cost": 0.3672}, {"date": "2026-03-06", "cost": 0.014}, {"date": "2026-03-09", "cost": 0.1003}, {"date": "2026-03-10", "cost": 0.3438}, {"date": "2026-03-11", "cost": 1.117}, {"date": "2026-03-12", "cost": 1.219}, {"date": "2026-03-13", "cost": 0.1779}, {"date": "2026-03-16", "cost": 0.5727}, {"date": "2026-03-17", "cost": 0.3058}, {"date": "2026-03-18", "cost": 0.3143}, {"date": "2026-03-19", "cost": 0.7223}, {"date": "2026-03-20", "cost": 0.3003}, {"date": "2026-03-23", "cost": 1.4788}];
+new Chart(document.getElementById('dailyCost'), {
+  type:'line',
+  data:{labels:dc.map(d=>d.date), datasets:[{label:'Est. Cost ($)', data:dc.map(d=>d.cost), borderColor:C.orange, backgroundColor:C.orange+'22', fill:true, tension:.3, pointRadius:3}]},
+  options:{...co, scales:{x:{ticks:tc,grid:{display:false}},y:{ticks:{...tc,callback:v=>'$'+v.toFixed(2)},grid:gc}}, plugins:{legend:{display:false}}}
+});
+
+// ─── Tool Usage Bar ───
+new Chart(document.getElementById('toolBar'), {
+  type:'bar',
+  data:{labels:['Read','Edit','Write','Grep','Glob'], datasets:[{data:[7935,3145,455,2540,918], backgroundColor:[C.sonnet,C.haiku,C.opus,C.yellow,C.orange], borderRadius:4}]},
+  options:{...co, indexAxis:'y', scales:{x:{ticks:tc,grid:gc},y:{ticks:tc,grid:{display:false}}}, plugins:{legend:{display:false}}}
+});
+
+// ─── Pattern Reads Bar ───
+const pr = [{"pattern": "back-end/controller.md", "count": 38}, {"pattern": "front-end/component-structure.md", "count": 30}, {"pattern": "back-end/service.md", "count": 28}, {"pattern": "back-end/repository.md", "count": 27}, {"pattern": "back-end/service.admin.md", "count": 27}, {"pattern": "front-end/controller.md", "count": 22}, {"pattern": "front-end/queries.md", "count": 21}, {"pattern": "packages/schema.md", "count": 20}, {"pattern": "front-end/cache.md", "count": 20}, {"pattern": "back-end/error-handling.md", "count": 20}, {"pattern": "packages/admin.schema.md", "count": 16}, {"pattern": "back-end/module.admin.md", "count": 15}, {"pattern": "front-end/custom-hooks.md", "count": 14}, {"pattern": "back-end/permission-system.md", "count": 12}, {"pattern": "front-end/page-structure.md", "count": 11}, {"pattern": "front-end/modal-dialog.md", "count": 8}, {"pattern": "front-end/mock.md", "count": 8}, {"pattern": "front-end/form-handling.md", "count": 8}, {"pattern": "front-end/routing-navigation.md", "count": 7}, {"pattern": "front-end/styling-converter.md", "count": 7}, {"pattern": "tests/be-test.controller.spec.md", "count": 7}, {"pattern": "tests/fe-test.spec.md", "count": 7}, {"pattern": "front-end/state-management.md", "count": 6}, {"pattern": "front-end/error-loading-states.md", "count": 6}, {"pattern": "review-examples.md", "count": 2}, {"pattern": "front-end/fe-file-translator.md", "count": 1}];
+if (pr.length) {
+  new Chart(document.getElementById('patternBar'), {
+    type:'bar',
+    data:{labels:pr.map(d=>d.pattern.replace('.md','')), datasets:[{data:pr.map(d=>d.count), backgroundColor:C.purple, borderRadius:4}]},
+    options:{...co, indexAxis:'y', scales:{x:{ticks:tc,grid:gc},y:{ticks:{...tc,font:{size:10}},grid:{display:false}}}, plugins:{legend:{display:false}}}
+  });
+}
+
+// ─── Session Histogram ───
+const sh = [1, 7, 3, 1, 2, 4, 1, 3, 5, 5, 1, 3, 1, 4, 7, 4, 6, 3, 1, 2, 1, 2, 1, 2, 19, 13, 5, 12, 1, 2, 1, 2, 1, 3, 2, 14, 1, 3, 1, 4, 3, 5, 11, 4, 1, 2, 1, 5, 1, 13, 2, 5, 5, 1, 1, 8, 2, 5, 3, 28, 1, 17, 4, 1, 2, 8, 7, 4, 19, 21, 15, 18, 4, 7, 5, 10, 5, 4, 2, 2, 1, 2, 6, 4, 9, 1, 15, 4, 1, 23, 3, 25, 2, 4, 1, 2, 1, 2, 23, 1, 36, 1, 5, 2, 17, 32, 10, 3, 12];
+const bins = {'1-2':0,'3-5':0,'6-10':0,'11-20':0,'21+':0};
+sh.forEach(n=>{if(n<=2)bins['1-2']++;else if(n<=5)bins['3-5']++;else if(n<=10)bins['6-10']++;else if(n<=20)bins['11-20']++;else bins['21+']++});
+new Chart(document.getElementById('sessionHist'), {
+  type:'bar',
+  data:{labels:Object.keys(bins), datasets:[{data:Object.values(bins), backgroundColor:C.opus, borderRadius:4}]},
+  options:{...co, scales:{x:{title:{display:true,text:'Agents per session',color:'#8b949e'},ticks:tc,grid:{display:false}},y:{ticks:{...tc,stepSize:1},grid:gc}}, plugins:{legend:{display:false}}}
+});
+
+// ─── Skill Chart ───
+const sk = [{"skill": "superpowers:brainstorming", "count": 14}, {"skill": "translator", "count": 10}, {"skill": "superpowers:systematic-debugging", "count": 6}, {"skill": "front-end-tester", "count": 5}, {"skill": "permission-writer", "count": 4}, {"skill": "back-end-tester", "count": 4}, {"skill": "superpowers:writing-plans", "count": 4}, {"skill": "pr-comment-fixer", "count": 3}, {"skill": "superpowers:dispatching-parallel-agents", "count": 3}, {"skill": "superpowers:requesting-code-review", "count": 2}, {"skill": "superpowers:test-driven-development", "count": 2}, {"skill": "frontend-design", "count": 2}, {"skill": "pr-review", "count": 1}, {"skill": "superpowers:finishing-a-development-branch", "count": 1}, {"skill": "brainstorming", "count": 1}, {"skill": "fe-api-gen", "count": 1}, {"skill": "superpowers:brainstorm", "count": 1}, {"skill": "admin-schema-gen", "count": 1}, {"skill": "simplify", "count": 1}];
+if (sk.length) {
+  new Chart(document.getElementById('skillChart'), {
+    type:'bar',
+    data:{labels:sk.map(d=>d.skill.replace('superpowers:','')), datasets:[{data:sk.map(d=>d.count), backgroundColor:C.blue, borderRadius:4}]},
+    options:{...co, indexAxis:'y', scales:{x:{ticks:tc,grid:gc},y:{ticks:{...tc,font:{size:10}},grid:{display:false}}}, plugins:{legend:{display:false}}}
+  });
+}
+
+// ─── Fill Tables ───
+function fill(id, data, cols, opts={}) {
+  const tb = document.getElementById(id);
+  if (!data || !data.length) {
+    tb.innerHTML = '<tr><td colspan="'+cols.length+'" class="empty">No data</td></tr>';
+    return;
+  }
+  data.forEach(r => {
+    const tr = document.createElement('tr');
+    cols.forEach((c, i) => {
+      const td = document.createElement('td');
+      const val = r[c] || '—';
+      if (opts.tagCol === i) {
+        td.innerHTML = '<span class="tag '+val+'">'+val+'</span>';
+      } else if (opts.codeCol === i) {
+        td.innerHTML = '<code>'+val+'</code>';
+      } else {
+        td.textContent = val;
+      }
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+}
+
+fill('hotspotsTable', [{"file": "packages/shared-fe/src/components/TestPage/index.tsx", "count": 196}, {"file": "apps/admin-api/src/admin-api.module.ts", "count": 74}, {"file": "apps/admin-fe/src/pages/assignment/AssignmentDetailPage.tsx", "count": 60}, {"file": "packages/shared-fe/src/hooks/proctoring/useProctoringSession.ts", "count": 58}, {"file": "packages/shared-be/src/core/campaign/campaign.admin.service.ts", "count": 57}, {"file": "apps/main-fe/src/pages/student/TestPage/ProctoringFlow.spec.tsx", "count": 49}, {"file": "packages/db/prisma/schema.prisma", "count": 46}, {"file": "packages/t9n/src/en/admin.json", "count": 40}, {"file": "packages/shared-be/src/core/tests/user-test-attempt.service.ts", "count": 37}, {"file": "packages/shared-be/src/core/assignment/assignment.admin.repository.ts", "count": 37}, {"file": "packages/shared-be/src/core/support/support-ai.service.ts", "count": 37}, {"file": "packages/shared-fe/src/api/assignment/assignment.mock.ts", "count": 35}, {"file": "apps/admin-fe/src/pages/campaign/CampaignViewPage.spec.tsx", "count": 34}, {"file": "apps/account-api/src/account-api.module.ts", "count": 33}, {"file": "packages/shared-be/src/core/support/chatwoot-api.service.ts", "count": 33}], ['file','count'], {codeCol:0});
+fill('repeatsTable', [{"pattern": "FE_ADMIN_API_V1_URL", "count": 26}, {"pattern": "campaign", "count": 25}, {"pattern": "startedAt", "count": 23}, {"pattern": "campaigns", "count": 20}, {"pattern": "proctoring", "count": 19}, {"pattern": "createMockEndpoint", "count": 15}, {"pattern": "ADMIN_API_V1_URL", "count": 15}, {"pattern": "trustScore", "count": 11}, {"pattern": "class Request", "count": 9}, {"pattern": "handlers", "count": 9}, {"pattern": "findAttemptById", "count": 8}, {"pattern": "proctoringAttemptId", "count": 7}, {"pattern": "assignment", "count": 7}, {"pattern": "EmailService", "count": 7}, {"pattern": "regionalScopeMocks", "count": 7}], ['pattern','count'], {codeCol:0});
+fill('patternsTable', [{"pattern": "back-end/controller.md", "count": 38}, {"pattern": "front-end/component-structure.md", "count": 30}, {"pattern": "back-end/service.md", "count": 28}, {"pattern": "back-end/repository.md", "count": 27}, {"pattern": "back-end/service.admin.md", "count": 27}, {"pattern": "front-end/controller.md", "count": 22}, {"pattern": "front-end/queries.md", "count": 21}, {"pattern": "packages/schema.md", "count": 20}, {"pattern": "front-end/cache.md", "count": 20}, {"pattern": "back-end/error-handling.md", "count": 20}, {"pattern": "packages/admin.schema.md", "count": 16}, {"pattern": "back-end/module.admin.md", "count": 15}, {"pattern": "front-end/custom-hooks.md", "count": 14}, {"pattern": "back-end/permission-system.md", "count": 12}, {"pattern": "front-end/page-structure.md", "count": 11}, {"pattern": "front-end/modal-dialog.md", "count": 8}, {"pattern": "front-end/mock.md", "count": 8}, {"pattern": "front-end/form-handling.md", "count": 8}, {"pattern": "front-end/routing-navigation.md", "count": 7}, {"pattern": "front-end/styling-converter.md", "count": 7}, {"pattern": "tests/be-test.controller.spec.md", "count": 7}, {"pattern": "tests/fe-test.spec.md", "count": 7}, {"pattern": "front-end/state-management.md", "count": 6}, {"pattern": "front-end/error-loading-states.md", "count": 6}, {"pattern": "review-examples.md", "count": 2}, {"pattern": "front-end/fe-file-translator.md", "count": 1}], ['pattern','count']);
+fill('skillsTable', [{"skill": "superpowers:brainstorming", "count": 14}, {"skill": "translator", "count": 10}, {"skill": "superpowers:systematic-debugging", "count": 6}, {"skill": "front-end-tester", "count": 5}, {"skill": "permission-writer", "count": 4}, {"skill": "back-end-tester", "count": 4}, {"skill": "superpowers:writing-plans", "count": 4}, {"skill": "pr-comment-fixer", "count": 3}, {"skill": "superpowers:dispatching-parallel-agents", "count": 3}, {"skill": "superpowers:requesting-code-review", "count": 2}, {"skill": "superpowers:test-driven-development", "count": 2}, {"skill": "frontend-design", "count": 2}, {"skill": "pr-review", "count": 1}, {"skill": "superpowers:finishing-a-development-branch", "count": 1}, {"skill": "brainstorming", "count": 1}, {"skill": "fe-api-gen", "count": 1}, {"skill": "superpowers:brainstorm", "count": 1}, {"skill": "admin-schema-gen", "count": 1}, {"skill": "simplify", "count": 1}], ['skill','count']);
+fill('agentsTable', [{"model": "haiku", "agent": "Explore", "tokens": "~7339chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Explore block definition system"}, {"model": "haiku", "agent": "Explore", "tokens": "~6763chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Explore subject/course page structure"}, {"model": "haiku", "agent": "Explore", "tokens": "~5201chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Find slide component designs"}, {"model": "haiku", "agent": "unknown", "tokens": "~7882chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Map admin settings to frontend behavior"}, {"model": "haiku", "agent": "unknown", "tokens": "~5857chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Analyze test selector patterns"}, {"model": "haiku", "agent": "unknown", "tokens": "~13224chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Map proctoring flow for test scenarios"}, {"model": "haiku", "agent": "unknown", "tokens": "~8004chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Analyze MSW mock handler patterns"}, {"model": "haiku", "agent": "unknown", "tokens": "~9457chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Analyze existing FE test patterns"}, {"model": "haiku", "agent": "Explore", "tokens": "~9931chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Analyze test fixture/mock/helper patterns"}, {"model": "sonnet", "agent": "unknown", "tokens": "~4468chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Create proctoring test selectors"}, {"model": "sonnet", "agent": "unknown", "tokens": "~2171chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Update block mock for PROCTORING_HOWTO"}, {"model": "sonnet", "agent": "unknown", "tokens": "~2944chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Add data-testid to proctoring components"}, {"model": "opus", "agent": "unknown", "tokens": "~6136chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Create proctoring test helpers"}, {"model": "opus", "agent": "unknown", "tokens": "~7537chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Write spec Part 2: setup/integration tests"}, {"model": "opus", "agent": "unknown", "tokens": "~7648chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Write spec Part 1: permissions tests"}, {"model": "haiku", "agent": "Explore", "tokens": "~6288chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Explore proctoring components"}, {"model": "haiku", "agent": "Explore", "tokens": "~11897chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Analyze proctoring test gaps"}, {"model": "opus", "agent": "unknown", "tokens": "~5694chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Enhance step rendering tests"}, {"model": "opus", "agent": "unknown", "tokens": "~9949chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Enhance step rendering tests"}, {"model": "opus", "agent": "unknown", "tokens": "~13916chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Enhance camera permission tests"}, {"model": "opus", "agent": "unknown", "tokens": "~10582chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Enhance microphone tests"}, {"model": "opus", "agent": "unknown", "tokens": "~12309chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Enhance photo capture tests"}, {"model": "opus", "agent": "unknown", "tokens": "~7407chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "New test: full e2e flow"}, {"model": "opus", "agent": "unknown", "tokens": "~4648chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "New test: multi-monitor modal"}, {"model": "opus", "agent": "unknown", "tokens": "~4798chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "New test: skip all non-mandatory"}, {"model": "haiku", "agent": "Explore", "tokens": "~8080chars", "duration": "unknown", "input": "\u2014", "output": "\u2014", "desc": "Explore hooks and AI dashboard"}, {"model": "sonnet", "agent": "unknown", "tokens": "28570", "duration": "86906", "input": "1", "output": "424", "desc": "Build high-value new hooks"}, {"model": "sonnet", "agent": "unknown", "tokens": "55055", "duration": "150422", "input": "1", "output": "256", "desc": "Add fun Stats tab to dashboard"}, {"model": "sonnet", "agent": "unknown", "tokens": "16685", "duration": "18224", "input": "1", "output": "565", "desc": "Read BE patterns (controller, error, module)"}, {"model": "sonnet", "agent": "unknown", "tokens": "22738", "duration": "23921", "input": "2921", "output": "685", "desc": "Read ai-insights.json + AGENTS.md"}, {"model": "sonnet", "agent": "unknown", "tokens": "19349", "duration": "24059", "input": "1", "output": "706", "desc": "Read BE patterns (perms, repo, services)"}, {"model": "sonnet", "agent": "unknown", "tokens": "21791", "duration": "26700", "input": "1", "output": "974", "desc": "Read FE patterns (translator, forms, mock, modal, page)"}, {"model": "sonnet", "agent": "unknown", "tokens": "20635", "duration": "31437", "input": "1", "output": "921", "desc": "Read FE patterns (cache, component, controller, hooks, errors)"}, {"model": "sonnet", "agent": "unknown", "tokens": "22935", "duration": "24911", "input": "1359", "output": "840", "desc": "Read test patterns + review examples"}, {"model": "sonnet", "agent": "unknown", "tokens": "26278", "duration": "37853", "input": "1", "output": "1380", "desc": "Read FE patterns (queries, routing, state, styling) + pkg patterns"}, {"model": "sonnet", "agent": "unknown", "tokens": "31020", "duration": "44403", "input": "1", "output": "1156", "desc": "Read skills: acceptance-criteria, admin-schema, back-end-tester, backend-admin-builder"}, {"model": "sonnet", "agent": "unknown", "tokens": "37023", "duration": "52117", "input": "1", "output": "1260", "desc": "Read skills: comment, debug, fe-admin, fe-api, fe-translator, front-end-tester, lovable"}, {"model": "sonnet", "agent": "unknown", "tokens": "46402", "duration": "53511", "input": "1", "output": "1459", "desc": "Read skills: new-country, permission, pr-comment, pr-review, roo-mode, skeleton, styling, translator"}, {"model": "haiku", "agent": "Explore", "tokens": "85589", "duration": "55674", "input": "2", "output": "2683", "desc": "Check skills for pattern read gaps"}, {"model": "haiku", "agent": "Explore", "tokens": "65080", "duration": "32558", "input": "5", "output": "820", "desc": "Research Claude teams vs agents"}], ['model','agent','tokens','duration','input','output','desc'], {tagCol:0});
+
+// Bash errors
+const bashData = [];
+fill('bashTable', bashData, ['cmd','err'], {codeCol:0});
+
+// ─── Recommendations ───
+const recs = [{"type": "pattern", "severity": "high", "title": "mock pattern compliance: 16%", "detail": "78 of 93 mock edits happened without reading the pattern first.", "action": "Ensure skills that edit .mock.* files include the pattern read step. Consider adding the pattern path to the skill prompt."}, {"type": "pattern", "severity": "medium", "title": "queries pattern compliance: 31%", "detail": "37 of 54 queries edits happened without reading the pattern first.", "action": "Ensure skills that edit .queries.* files include the pattern read step. Consider adding the pattern path to the skill prompt."}, {"type": "pattern", "severity": "medium", "title": "cache pattern compliance: 31%", "detail": "18 of 26 cache edits happened without reading the pattern first.", "action": "Ensure skills that edit .cache.* files include the pattern read step. Consider adding the pattern path to the skill prompt."}, {"type": "pattern", "severity": "medium", "title": "spec pattern compliance: 40%", "detail": "203 of 337 spec edits happened without reading the pattern first.", "action": "Ensure skills that edit .spec.* files include the pattern read step. Consider adding the pattern path to the skill prompt."}, {"type": "pattern", "severity": "medium", "title": "controller pattern compliance: 49%", "detail": "124 of 241 controller edits happened without reading the pattern first.", "action": "Ensure skills that edit .controller.* files include the pattern read step. Consider adding the pattern path to the skill prompt."}, {"type": "efficiency", "severity": "medium", "title": "Agents search for \"FE_ADMIN_API_V1_URL\" 26 times", "detail": "Agents repeatedly grep for \"FE_ADMIN_API_V1_URL\" across sessions, wasting tool calls.", "action": "Add the location of \"FE_ADMIN_API_V1_URL\" to relevant skills or CLAUDE.md so agents know where to find it."}, {"type": "efficiency", "severity": "medium", "title": "Agents search for \"campaign\" 25 times", "detail": "Agents repeatedly grep for \"campaign\" across sessions, wasting tool calls.", "action": "Add the location of \"campaign\" to relevant skills or CLAUDE.md so agents know where to find it."}, {"type": "efficiency", "severity": "medium", "title": "Agents search for \"startedAt\" 23 times", "detail": "Agents repeatedly grep for \"startedAt\" across sessions, wasting tool calls.", "action": "Add the location of \"startedAt\" to relevant skills or CLAUDE.md so agents know where to find it."}, {"type": "efficiency", "severity": "medium", "title": "Agents search for \"campaigns\" 20 times", "detail": "Agents repeatedly grep for \"campaigns\" across sessions, wasting tool calls.", "action": "Add the location of \"campaigns\" to relevant skills or CLAUDE.md so agents know where to find it."}, {"type": "efficiency", "severity": "medium", "title": "Agents search for \"proctoring\" 19 times", "detail": "Agents repeatedly grep for \"proctoring\" across sessions, wasting tool calls.", "action": "Add the location of \"proctoring\" to relevant skills or CLAUDE.md so agents know where to find it."}, {"type": "cost", "severity": "medium", "title": "4 Explore agents used opus instead of haiku", "detail": "Explore agents are read-only searches. Using opus is ~19x more expensive than haiku for the same task.", "action": "Review agent spawning logic \u2014 Explore agents should always use model='haiku'."}, {"type": "quality", "severity": "low", "title": "7 code-generation agents used haiku", "detail": "Haiku may produce lower quality output for complex coding tasks.", "action": "Ensure non-Explore subagents use at least sonnet for code generation."}];
+const recsEl = document.getElementById('recsContainer');
+recs.forEach(r => {
+  const sevClass = r.severity === 'ok' ? 'ok-sev' : r.severity;
+  recsEl.innerHTML += `
+    <div class="rec ${sevClass}">
+      <div class="title">${r.title}<span class="type-badge ${r.type}">${r.type}</span></div>
+      <div class="detail">${r.detail}</div>
+      ${r.action ? '<div class="action">'+r.action+'</div>' : ''}
+    </div>`;
+});
+
+// ─── Model Issues ───
+const issues = ["haiku used for general-purpose: \"Fix mock and test eligible fields\" \u2014 may need sonnet", "haiku used for general-purpose: \"Parse unresolved PR comments\" \u2014 may need sonnet", "opus used for Explore: \"Debug passFeedbackHtml flow\" \u2014 should be haiku", "opus used for Explore: \"Trace admin assignment FE\" \u2014 should be haiku", "opus used for Explore: \"Trace admin assignment BE\" \u2014 should be haiku", "opus used for Explore: \"Find dead code in PR\" \u2014 should be haiku"];
+const issuesEl = document.getElementById('modelIssues');
+if (issues.length) {
+  issues.forEach(iss => {
+    issuesEl.innerHTML += '<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #21262d;color:#8b949e">' + iss + '</div>';
+  });
+} else {
+  issuesEl.innerHTML = '<div class="empty">No model selection issues detected</div>';
+}
+
+// ─── Compliance Bars ───
+const comp = [{"layer": "mock", "pct": 16, "ok": 15, "gap": 78}, {"layer": "queries", "pct": 31, "ok": 17, "gap": 37}, {"layer": "cache", "pct": 31, "ok": 8, "gap": 18}, {"layer": "spec", "pct": 40, "ok": 134, "gap": 203}, {"layer": "controller", "pct": 49, "ok": 117, "gap": 124}, {"layer": "service", "pct": 68, "ok": 314, "gap": 150}, {"layer": "schema", "pct": 75, "ok": 79, "gap": 27}, {"layer": "repository", "pct": 76, "ok": 158, "gap": 50}];
+const compEl = document.getElementById('compBars');
+comp.forEach(c => {
+  const color = c.pct >= 70 ? C.green : c.pct >= 40 ? C.yellow : C.red;
+  compEl.innerHTML += `
+    <div class="comp-row">
+      <div class="comp-label">${c.layer}</div>
+      <div class="comp-bar"><div class="comp-fill" style="width:${c.pct}%;background:${color}"></div></div>
+      <div class="comp-pct" style="color:${color}">${c.pct}%</div>
+      <div style="font-size:10px;color:#484f58;width:80px">${c.ok}/${c.ok+c.gap}</div>
+    </div>`;
+});
+
+// ─── Session Health Line ───
+const dh = [{"date": "2026-03-02", "score": 61}, {"date": "2026-03-04", "score": 61}, {"date": "2026-03-05", "score": 61}, {"date": "2026-03-06", "score": 60}, {"date": "2026-03-09", "score": 71}, {"date": "2026-03-10", "score": 67}, {"date": "2026-03-11", "score": 62}, {"date": "2026-03-12", "score": 59}, {"date": "2026-03-13", "score": 64}, {"date": "2026-03-16", "score": 65}, {"date": "2026-03-17", "score": 72}, {"date": "2026-03-18", "score": 69}, {"date": "2026-03-19", "score": 51}, {"date": "2026-03-20", "score": 66}, {"date": "2026-03-23", "score": 76}];
+if (dh.length) {
+  new Chart(document.getElementById('healthLine'), {
+    type:'line',
+    data:{
+      labels: dh.map(d=>d.date),
+      datasets:[{
+        label:'Avg Session Score',
+        data: dh.map(d=>d.score),
+        borderColor: C.green,
+        backgroundColor: C.green+'22',
+        fill: true,
+        tension: .3,
+        pointRadius: 4,
+        pointBackgroundColor: dh.map(d => d.score >= 70 ? C.green : d.score >= 40 ? C.yellow : C.red),
+      }]
+    },
+    options:{
+      ...co,
+      scales:{
+        x:{ticks:tc, grid:{display:false}},
+        y:{min:0, max:100, ticks:tc, grid:gc,
+          title:{display:true, text:'Health Score (0-100)', color:'#8b949e'}
+        }
+      },
+      plugins:{
+        legend:{display:false},
+        annotation:{
+          annotations:{
+            goodLine:{type:'line',yMin:70,yMax:70,borderColor:C.green+'44',borderDash:[4,4]},
+            badLine:{type:'line',yMin:40,yMax:40,borderColor:C.red+'44',borderDash:[4,4]}
+          }
+        }
+      }
+    }
+  });
+}
+
+// ─── Session Scores Table ───
+const sessions = [{"session": "886783de", "date": "2026-03-23", "status": "struggling", "score": 57, "agents": 32, "edits": 234, "searches": 126, "repeated": 7, "failed": 0, "patterns": 2, "cost": 0.264, "files": 34}, {"session": "b748020d", "date": "2026-03-23", "status": "productive", "score": 75, "agents": 10, "edits": 30, "searches": 8, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.474, "files": 3}, {"session": "4651f1cd", "date": "2026-03-23", "status": "normal", "score": 75, "agents": 0, "edits": 1, "searches": 1, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 1}, {"session": "8b3ae9f1", "date": "2026-03-23", "status": "productive", "score": 75, "agents": 3, "edits": 43, "searches": 14, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.045, "files": 15}, {"session": "8bde5423", "date": "2026-03-23", "status": "productive", "score": 99, "agents": 12, "edits": 54, "searches": 28, "repeated": 0, "failed": 0, "patterns": 35, "cost": 0.695, "files": 19}, {"session": "f90c0585", "date": "2026-03-20", "status": "productive", "score": 75, "agents": 5, "edits": 41, "searches": 17, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.024, "files": 12}, {"session": "1c115090", "date": "2026-03-20", "status": "struggling", "score": 52, "agents": 2, "edits": 21, "searches": 24, "repeated": 9, "failed": 0, "patterns": 0, "cost": 0.011, "files": 10}, {"session": "5d0e53ff", "date": "2026-03-20", "status": "productive", "score": 75, "agents": 0, "edits": 7, "searches": 0, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 2}, {"session": "da52e325", "date": "2026-03-20", "status": "normal", "score": 64, "agents": 17, "edits": 107, "searches": 75, "repeated": 5, "failed": 0, "patterns": 4, "cost": 0.265, "files": 17}, {"session": "8203ad43", "date": "2026-03-19", "status": "struggling", "score": 35, "agents": 1, "edits": 23, "searches": 147, "repeated": 13, "failed": 0, "patterns": 0, "cost": 0.093, "files": 11}, {"session": "746d9a8f", "date": "2026-03-19", "status": "struggling", "score": 52, "agents": 23, "edits": 211, "searches": 71, "repeated": 9, "failed": 0, "patterns": 2, "cost": 0.205, "files": 54}, {"session": "bdb5d0c2", "date": "2026-03-19", "status": "struggling", "score": 57, "agents": 0, "edits": 14, "searches": 20, "repeated": 7, "failed": 0, "patterns": 0, "cost": 0.0, "files": 5}, {"session": "4ddcea98", "date": "2026-03-19", "status": "struggling", "score": 51, "agents": 36, "edits": 175, "searches": 173, "repeated": 41, "failed": 0, "patterns": 12, "cost": 0.417, "files": 36}, {"session": "5e928303", "date": "2026-03-19", "status": "normal", "score": 62, "agents": 1, "edits": 0, "searches": 1, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.007, "files": 0}, {"session": "1c20f82c", "date": "2026-03-18", "status": "productive", "score": 75, "agents": 4, "edits": 10, "searches": 1, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.043, "files": 3}, {"session": "c2c90152", "date": "2026-03-18", "status": "productive", "score": 70, "agents": 0, "edits": 7, "searches": 3, "repeated": 2, "failed": 0, "patterns": 0, "cost": 0.0, "files": 2}, {"session": "667cba56", "date": "2026-03-18", "status": "productive", "score": 72, "agents": 1, "edits": 28, "searches": 9, "repeated": 1, "failed": 0, "patterns": 0, "cost": 0.004, "files": 7}, {"session": "1f8274b1", "date": "2026-03-18", "status": "productive", "score": 72, "agents": 2, "edits": 9, "searches": 9, "repeated": 1, "failed": 0, "patterns": 0, "cost": 0.007, "files": 4}, {"session": "d05c6714", "date": "2026-03-18", "status": "normal", "score": 64, "agents": 1, "edits": 11, "searches": 7, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.008, "files": 5}, {"session": "ab3bd9af", "date": "2026-03-18", "status": "normal", "score": 62, "agents": 2, "edits": 42, "searches": 25, "repeated": 5, "failed": 0, "patterns": 0, "cost": 0.004, "files": 13}, {"session": "6f5143d2", "date": "2026-03-17", "status": "struggling", "score": 53, "agents": 25, "edits": 264, "searches": 156, "repeated": 18, "failed": 0, "patterns": 17, "cost": 0.547, "files": 58}, {"session": "ed514b18", "date": "2026-03-17", "status": "productive", "score": 85, "agents": 0, "edits": 10, "searches": 6, "repeated": 0, "failed": 0, "patterns": 2, "cost": 0.0, "files": 5}, {"session": "f2718d8b", "date": "2026-03-17", "status": "normal", "score": 75, "agents": 0, "edits": 2, "searches": 1, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 2}, {"session": "6b5f444c", "date": "2026-03-17", "status": "productive", "score": 75, "agents": 2, "edits": 21, "searches": 2, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.007, "files": 5}, {"session": "30455b8b", "date": "2026-03-16", "status": "productive", "score": 75, "agents": 0, "edits": 8, "searches": 1, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 4}, {"session": "36ee4691", "date": "2026-03-16", "status": "productive", "score": 76, "agents": 4, "edits": 33, "searches": 17, "repeated": 0, "failed": 0, "patterns": 1, "cost": 0.004, "files": 6}, {"session": "a0a13f4e", "date": "2026-03-16", "status": "normal", "score": 58, "agents": 1, "edits": 4, "searches": 21, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.001, "files": 2}, {"session": "41386c31", "date": "2026-03-16", "status": "normal", "score": 62, "agents": 0, "edits": 0, "searches": 4, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 0}, {"session": "508ece3c", "date": "2026-03-16", "status": "productive", "score": 70, "agents": 23, "edits": 224, "searches": 228, "repeated": 30, "failed": 0, "patterns": 97, "cost": 0.557, "files": 65}, {"session": "f39e64c1", "date": "2026-03-16", "status": "struggling", "score": 55, "agents": 3, "edits": 60, "searches": 33, "repeated": 10, "failed": 0, "patterns": 7, "cost": 0.01, "files": 20}, {"session": "dd0223cf", "date": "2026-03-16", "status": "normal", "score": 62, "agents": 0, "edits": 0, "searches": 0, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 0}, {"session": "a8021c4a", "date": "2026-03-13", "status": "normal", "score": 67, "agents": 1, "edits": 31, "searches": 22, "repeated": 3, "failed": 0, "patterns": 0, "cost": 0.003, "files": 8}, {"session": "162c4a5b", "date": "2026-03-13", "status": "productive", "score": 75, "agents": 0, "edits": 5, "searches": 0, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 2}, {"session": "2293e0ae", "date": "2026-03-13", "status": "struggling", "score": 51, "agents": 15, "edits": 165, "searches": 106, "repeated": 11, "failed": 0, "patterns": 6, "cost": 0.175, "files": 51}, {"session": "245f1df5", "date": "2026-03-12", "status": "productive", "score": 72, "agents": 7, "edits": 41, "searches": 22, "repeated": 0, "failed": 0, "patterns": 1, "cost": 0.108, "files": 14}, {"session": "610eb898", "date": "2026-03-12", "status": "normal", "score": 62, "agents": 4, "edits": 0, "searches": 5, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.036, "files": 0}, {"session": "bcb050c2", "date": "2026-03-12", "status": "normal", "score": 75, "agents": 0, "edits": 1, "searches": 1, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 1}, {"session": "5960bf3c", "date": "2026-03-12", "status": "normal", "score": 54, "agents": 5, "edits": 8, "searches": 25, "repeated": 2, "failed": 0, "patterns": 0, "cost": 0.014, "files": 8}, {"session": "28d970e3", "date": "2026-03-12", "status": "normal", "score": 62, "agents": 10, "edits": 0, "searches": 12, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.173, "files": 0}, {"session": "c4b46834", "date": "2026-03-12", "status": "normal", "score": 62, "agents": 5, "edits": 0, "searches": 2, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.042, "files": 0}, {"session": "36458fb2", "date": "2026-03-12", "status": "normal", "score": 70, "agents": 0, "edits": 1, "searches": 0, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 1}, {"session": "b23a01ec", "date": "2026-03-12", "status": "normal", "score": 65, "agents": 4, "edits": 38, "searches": 20, "repeated": 4, "failed": 0, "patterns": 0, "cost": 0.01, "files": 13}, {"session": "a036c604", "date": "2026-03-12", "status": "normal", "score": 63, "agents": 2, "edits": 17, "searches": 27, "repeated": 2, "failed": 0, "patterns": 0, "cost": 0.006, "files": 9}, {"session": "4b9c0168", "date": "2026-03-12", "status": "normal", "score": 60, "agents": 2, "edits": 8, "searches": 14, "repeated": 2, "failed": 0, "patterns": 0, "cost": 0.003, "files": 6}, {"session": "c3a1f805", "date": "2026-03-12", "status": "normal", "score": 55, "agents": 1, "edits": 4, "searches": 32, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.003, "files": 2}, {"session": "706b3491", "date": "2026-03-12", "status": "normal", "score": 67, "agents": 2, "edits": 52, "searches": 14, "repeated": 3, "failed": 0, "patterns": 0, "cost": 0.009, "files": 15}, {"session": "453432be", "date": "2026-03-12", "status": "struggling", "score": 41, "agents": 6, "edits": 88, "searches": 220, "repeated": 47, "failed": 0, "patterns": 2, "cost": 0.333, "files": 20}, {"session": "d06f3373", "date": "2026-03-12", "status": "struggling", "score": 42, "agents": 4, "edits": 4, "searches": 55, "repeated": 9, "failed": 0, "patterns": 1, "cost": 0.075, "files": 2}, {"session": "0e4a0974", "date": "2026-03-12", "status": "struggling", "score": 38, "agents": 9, "edits": 48, "searches": 139, "repeated": 47, "failed": 0, "patterns": 1, "cost": 0.198, "files": 10}, {"session": "cae2a0f4", "date": "2026-03-11", "status": "struggling", "score": 52, "agents": 21, "edits": 224, "searches": 158, "repeated": 31, "failed": 0, "patterns": 9, "cost": 0.483, "files": 34}, {"session": "1484f0b3", "date": "2026-03-11", "status": "productive", "score": 72, "agents": 15, "edits": 81, "searches": 58, "repeated": 12, "failed": 0, "patterns": 38, "cost": 0.451, "files": 26}, {"session": "f06cf699", "date": "2026-03-11", "status": "struggling", "score": 63, "agents": 18, "edits": 130, "searches": 106, "repeated": 12, "failed": 0, "patterns": 36, "cost": 0.384, "files": 30}, {"session": "d27e5350", "date": "2026-03-10", "status": "normal", "score": 70, "agents": 0, "edits": 1, "searches": 3, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 1}, {"session": "7c575429", "date": "2026-03-10", "status": "normal", "score": 62, "agents": 7, "edits": 49, "searches": 55, "repeated": 5, "failed": 0, "patterns": 2, "cost": 0.041, "files": 19}, {"session": "871f6934", "date": "2026-03-10", "status": "normal", "score": 67, "agents": 4, "edits": 12, "searches": 18, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.008, "files": 5}, {"session": "bae7c9ed", "date": "2026-03-10", "status": "normal", "score": 69, "agents": 19, "edits": 68, "searches": 45, "repeated": 2, "failed": 0, "patterns": 5, "cost": 0.304, "files": 18}, {"session": "7f6fe20c", "date": "2026-03-09", "status": "productive", "score": 75, "agents": 0, "edits": 6, "searches": 4, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 2}, {"session": "a5a8e0d8", "date": "2026-03-09", "status": "normal", "score": 62, "agents": 2, "edits": 58, "searches": 42, "repeated": 5, "failed": 0, "patterns": 0, "cost": 0.029, "files": 7}, {"session": "865ccf2b", "date": "2026-03-09", "status": "productive", "score": 75, "agents": 0, "edits": 5, "searches": 0, "repeated": 0, "failed": 0, "patterns": 0, "cost": 0.0, "files": 3}, {"session": "0bc4296d", "date": "2026-03-09", "status": "productive", "score": 75, "agents": 8, "edits": 72, "searches": 97, "repeated": 3, "failed": 0, "patterns": 16, "cost": 0.071, "files": 28}];
+const sessEl = document.getElementById('sessionsTable');
+sessions.forEach(s => {
+  const statusColor = {productive:C.green, normal:'#8b949e', struggling:C.yellow, wasteful:C.red}[s.status] || '#8b949e';
+  const scoreColor = s.score >= 70 ? C.green : s.score >= 40 ? C.yellow : C.red;
+  sessEl.innerHTML += `<tr>
+    <td>${s.date}</td>
+    <td><code>${s.session}</code></td>
+    <td style="color:${statusColor};font-weight:600">${s.status}</td>
+    <td style="color:${scoreColor};font-weight:700">${s.score}</td>
+    <td>${s.agents}</td>
+    <td>${s.edits}</td>
+    <td>${s.searches}</td>
+    <td style="color:${s.repeated > 3 ? C.red : '#8b949e'}">${s.repeated}</td>
+    <td style="color:${s.failed > 0 ? C.red : '#8b949e'}">${s.failed}</td>
+    <td>${s.patterns}</td>
+    <td>${s.files}</td>
+    <td>$${s.cost.toFixed(3)}</td>
+  </tr>`;
+});
+
+// ─── Search Storms Table ───
+fill('stormsTable', [{"session": "1b01a062", "date": "2026-03-02", "searches_before_edit": 98, "reads_before_edit": 103, "total_edits": 6, "top_searches": "prepareListQuery (5x), findManyQuestionVersionsPerLocale (3x), QuestionVersionListRepositoryParamsInternal (3x)"}, {"session": "ddb93a6c", "date": "2026-03-04", "searches_before_edit": 37, "reads_before_edit": 59, "total_edits": 50, "top_searches": "impersonat (3x), merge|birl\u0259\u015fdir|l\u0259\u011fv et (2x), merge|transfer (2x)"}, {"session": "55f2befa", "date": "2026-03-05", "searches_before_edit": 37, "reads_before_edit": 94, "total_edits": 159, "top_searches": "findAttemptById (5x), proctoringReport (5x), proctoring (4x)"}, {"session": "d06f3373", "date": "2026-03-12", "searches_before_edit": 29, "reads_before_edit": 39, "total_edits": 4, "top_searches": "FE_ADMIN_API_V1_URL (4x), createMockEndpoint (3x), ADMIN_API_V1_URL (2x)"}, {"session": "6f5143d2", "date": "2026-03-17", "searches_before_edit": 29, "reads_before_edit": 137, "total_edits": 264, "top_searches": "model SupportInbox (4x), SUPPORT_DOCUMENT (3x), textarea|Textarea (3x)"}, {"session": "7a8e43b7", "date": "2026-03-05", "searches_before_edit": 28, "reads_before_edit": 18, "total_edits": 1, "top_searches": "beneficiary (2x), beneficiar (2x), beneficiary.*tour|tour.*beneficiary (1x)"}, {"session": "c3a1f805", "date": "2026-03-12", "searches_before_edit": 24, "reads_before_edit": 32, "total_edits": 4, "top_searches": "sendTest|testMessage|test-message|TestMessage (1x), SendTestCampaignAdminReqDTO|SendTestCampaignAdminResDTO (1x), teacher.*list|getTeachers|teacherList (1x)"}, {"session": "4ddcea98", "date": "2026-03-19", "searches_before_edit": 24, "reads_before_edit": 49, "total_edits": 175, "top_searches": "startedAt (23x), testDefinitionId (5x), AttemptStatus (3x)"}, {"session": "508ece3c", "date": "2026-03-16", "searches_before_edit": 23, "reads_before_edit": 114, "total_edits": 224, "top_searches": "usePageTitle (6x), SupportInbox (5x), PaginationReqSchema (3x)"}, {"session": "9ef89c98", "date": "2026-03-04", "searches_before_edit": 19, "reads_before_edit": 37, "total_edits": 10, "top_searches": "deleteSchool|transferSchool|school.*delete|school.*remove (1x), DeleteSchoolAdminReqDTO|DeleteSchoolAdminResDTO (1x), model TeacherSchool (1x)"}, {"session": "453c3d9e", "date": "2026-03-05", "searches_before_edit": 18, "reads_before_edit": 46, "total_edits": 35, "top_searches": "createMockEndpoint (4x), WEBSITES_INFO (4x), findAttemptById (3x)"}, {"session": "a036c604", "date": "2026-03-12", "searches_before_edit": 16, "reads_before_edit": 32, "total_edits": 17, "top_searches": "templateFields (3x), Reminder|Remainder (1x), export.*TCEditorValue (1x)"}, {"session": "feeec97e", "date": "2026-03-04", "searches_before_edit": 15, "reads_before_edit": 17, "total_edits": 7, "top_searches": "myResults|my-results (1x), projectTour|project-tour (1x), F\u0259rdi R\u0259yiniz (1x)"}, {"session": "da52e325", "date": "2026-03-20", "searches_before_edit": 15, "reads_before_edit": 28, "total_edits": 107, "top_searches": "proctoring (5x), ProctoringPhotoCaptureOverlay (2x), ProctoringRuleStatus (1x)"}, {"session": "cae2a0f4", "date": "2026-03-11", "searches_before_edit": 14, "reads_before_edit": 27, "total_edits": 224, "top_searches": "assignment (7x), assignments (5x), PLATFORM_FEATURE_TOGGLES (4x)"}, {"session": "f06cf699", "date": "2026-03-11", "searches_before_edit": 14, "reads_before_edit": 37, "total_edits": 130, "top_searches": "campaign (6x), EmailService (4x), CampaignSendAttemptTypeEnum (2x)"}, {"session": "c4d12e6c", "date": "2026-03-04", "searches_before_edit": 13, "reads_before_edit": 37, "total_edits": 1, "top_searches": "merge|duplicate|resolve (3x), isResolved|sourceStatus (2x), studentId.*Int (1x)"}, {"session": "2d370d7c", "date": "2026-03-06", "searches_before_edit": 13, "reads_before_edit": 6, "total_edits": 0, "top_searches": "testInstancePublished.*false (2x), getTourTestsInfo (2x), findTestsWithUserProgress (2x)"}, {"session": "a5a8e0d8", "date": "2026-03-09", "searches_before_edit": 12, "reads_before_edit": 30, "total_edits": 58, "top_searches": "trustScore (4x), calculateResultsForAttempt (2x), loadingTest (2x)"}, {"session": "871f6934", "date": "2026-03-10", "searches_before_edit": 12, "reads_before_edit": 23, "total_edits": 12, "top_searches": "questionImgStyles (1x)"}], ['date','session','searches_before_edit','reads_before_edit','total_edits','top_searches'], {codeCol:1});
+
+// ─── Cost Savings ───
+const savingsData = [{"title": "Downgrade Explore agents from opus to haiku", "current": 0.315, "optimized": 0.017, "saving": 0.298, "pct": 95, "effort": "low", "how": "In CLAUDE.md model selection rules, enforce: Explore agents always use haiku"}, {"title": "Upgrade 7 haiku code-gen agents to sonnet", "current": 0.016, "optimized": 0.06, "saving": 0, "pct": 0, "effort": "low", "how": "Quality trade: slightly more expensive but fewer retries and better output."}, {"title": "Eliminate 520 redundant searches via better skill paths", "current": 520, "optimized": 0, "saving": 520, "pct": 100, "effort": "medium", "how": "Add file locations to CLAUDE.md/skills (see suggestions tab). Each saved search = faster session."}];
+const savingsEl = document.getElementById('savingsContainer');
+savingsData.forEach(s => {
+  const isCostIncrease = s.saving <= 0 && s.optimized > s.current;
+  const savingText = s.saving > 0
+    ? `<span style="color:${C.green}">Save $${s.saving} (${s.pct}%)</span>`
+    : isCostIncrease
+      ? `<span style="color:${C.yellow}">+$${(s.optimized - s.current).toFixed(3)} for better quality</span>`
+      : `<span style="color:${C.blue}">${s.saving} fewer tool calls</span>`;
+  savingsEl.innerHTML += `
+    <div class="rec ${s.effort === 'low' ? 'low' : 'medium'}">
+      <div class="title">${s.title}<span class="type-badge cost">${s.effort} effort</span></div>
+      <div class="detail">Current: $${s.current} → Optimized: $${s.optimized} — ${savingText}</div>
+      <div class="action">${s.how}</div>
+    </div>`;
+});
+
+// ─── CLAUDE.md Suggestions ───
+const claudeSugs = [{"pattern": "FE_ADMIN_API_V1_URL", "count": 26, "location": "packages/shared-fe/src/constants/app.ts", "suggestion": "Add to CLAUDE.md or relevant skill: \"FE_ADMIN_API_V1_URL\" \u2192 `packages/shared-fe/src/constants/app.ts`", "type": "known"}, {"pattern": "campaign", "count": 25, "location": "unresolved", "suggestion": "Run: grep -r \"campaign\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "startedAt", "count": 23, "location": "unresolved", "suggestion": "Run: grep -r \"startedAt\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "campaigns", "count": 20, "location": "unresolved", "suggestion": "Run: grep -r \"campaigns\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "proctoring", "count": 19, "location": "unresolved", "suggestion": "Run: grep -r \"proctoring\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "createMockEndpoint", "count": 15, "location": "packages/shared-fe/src/api/*/*.mock.ts \u2014 helper used in all mock files", "suggestion": "Add to CLAUDE.md or relevant skill: \"createMockEndpoint\" \u2192 `packages/shared-fe/src/api/*/*.mock.ts \u2014 helper used in all mock files`", "type": "known"}, {"pattern": "ADMIN_API_V1_URL", "count": 15, "location": "packages/shared-fe/src/constants/app.ts (FE) or .env (BE)", "suggestion": "Add to CLAUDE.md or relevant skill: \"ADMIN_API_V1_URL\" \u2192 `packages/shared-fe/src/constants/app.ts (FE) or .env (BE)`", "type": "known"}, {"pattern": "trustScore", "count": 11, "location": "unresolved", "suggestion": "Run: grep -r \"trustScore\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "class Request", "count": 9, "location": "unresolved", "suggestion": "Run: grep -r \"class Request\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "handlers", "count": 9, "location": "packages/shared-fe/src/api/*/*.mock.ts \u2014 exported MSW handlers array", "suggestion": "Add to CLAUDE.md or relevant skill: \"handlers\" \u2192 `packages/shared-fe/src/api/*/*.mock.ts \u2014 exported MSW handlers array`", "type": "known"}, {"pattern": "findAttemptById", "count": 8, "location": "unresolved", "suggestion": "Run: grep -r \"findAttemptById\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "proctoringAttemptId", "count": 7, "location": "unresolved", "suggestion": "Run: grep -r \"proctoringAttemptId\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "assignment", "count": 7, "location": "unresolved", "suggestion": "Run: grep -r \"assignment\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "EmailService", "count": 7, "location": "unresolved", "suggestion": "Run: grep -r \"EmailService\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "regionalScopeMocks", "count": 7, "location": "packages/shared-fe/src/api/regional-scope/regional-scope.mock.ts", "suggestion": "Add to CLAUDE.md or relevant skill: \"regionalScopeMocks\" \u2192 `packages/shared-fe/src/api/regional-scope/regional-scope.mock.ts`", "type": "known"}, {"pattern": "testDefinitionId", "count": 7, "location": "unresolved", "suggestion": "Run: grep -r \"testDefinitionId\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "PLATFORM_FEATURE_TOGGLES", "count": 6, "location": "packages/shared-fe/src/api/block/block.mock.ts (mock data)", "suggestion": "Add to CLAUDE.md or relevant skill: \"PLATFORM_FEATURE_TOGGLES\" \u2192 `packages/shared-fe/src/api/block/block.mock.ts (mock data)`", "type": "known"}, {"pattern": "model SupportInbox", "count": 6, "location": "unresolved", "suggestion": "Run: grep -r \"model SupportInbox\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}, {"pattern": "usePageTitle", "count": 6, "location": "packages/utils-fe/src/hooks/usePageTitle.ts", "suggestion": "Add to CLAUDE.md or relevant skill: \"usePageTitle\" \u2192 `packages/utils-fe/src/hooks/usePageTitle.ts`", "type": "known"}, {"pattern": "SUPPORT_DOCUMENT", "count": 6, "location": "unresolved", "suggestion": "Run: grep -r \"SUPPORT_DOCUMENT\" --include='*.ts' -l | head -5  \u2014 then add result to skills", "type": "unresolved"}];
+const claudeEl = document.getElementById('claudeSuggestions');
+if (claudeSugs.length) {
+  // Group by known/unresolved
+  const known = claudeSugs.filter(s => s.type === 'known');
+  const unresolved = claudeSugs.filter(s => s.type === 'unresolved');
+
+  if (known.length) {
+    claudeEl.innerHTML += '<div style="margin-bottom:12px;font-size:12px;color:#58a6ff;font-weight:600">Ready to add (locations verified):</div>';
+    claudeEl.innerHTML += '<div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:12px;font-family:monospace;font-size:11px;margin-bottom:14px;white-space:pre-wrap;line-height:1.8">' +
+      '## Common File Locations\n| Symbol | Location |\n|---|---|\n' +
+      known.map(k => '| ' + k.pattern + ' | ' + k.location + ' |').join('\n') + '</div>';
+
+    // Also show as a copyable table
+    claudeEl.innerHTML += '<table><thead><tr><th>Pattern</th><th>Searched</th><th>Location</th></tr></thead><tbody>' +
+      known.map(s => `<tr><td><code>${s.pattern}</code></td><td>${s.count}x</td><td><code>${s.location}</code></td></tr>`).join('') +
+      '</tbody></table>';
+  }
+
+  if (unresolved.length) {
+    claudeEl.innerHTML += '<div style="margin-top:14px;margin-bottom:8px;font-size:12px;color:#d29922;font-weight:600">Needs investigation:</div>';
+    claudeEl.innerHTML += '<table><thead><tr><th>Pattern</th><th>Searched</th><th>Action</th></tr></thead><tbody>' +
+      unresolved.map(s => `<tr><td><code>${s.pattern}</code></td><td>${s.count}x</td><td style="font-size:11px">${s.suggestion}</td></tr>`).join('') +
+      '</tbody></table>';
+  }
+} else {
+  claudeEl.innerHTML = '<div class="empty">No repeated search patterns to suggest</div>';
+}
+
+// ─── Skill Improvement Suggestions ───
+const skillSugs = [{"layer": "controller", "compliance": 49, "suggestion": "Skills editing .controller.* files should include: Read('.claude/patterns/.../controller.md')"}, {"layer": "queries", "compliance": 31, "suggestion": "Skills editing .queries.* files should include: Read('.claude/patterns/.../queries.md')"}, {"layer": "cache", "compliance": 31, "suggestion": "Skills editing .cache.* files should include: Read('.claude/patterns/.../cache.md')"}, {"layer": "mock", "compliance": 16, "suggestion": "Skills editing .mock.* files should include: Read('.claude/patterns/.../mock.md')"}, {"layer": "spec", "compliance": 40, "suggestion": "Skills editing .spec.* files should include: Read('.claude/patterns/.../be-test.controller.spec.md')"}];
+const skillSugEl = document.getElementById('skillSuggestions');
+if (skillSugs.length) {
+  skillSugs.forEach(s => {
+    const color = s.compliance < 30 ? C.red : C.yellow;
+    skillSugEl.innerHTML += `
+      <div class="rec ${s.compliance < 30 ? 'high' : 'medium'}">
+        <div class="title">.${s.layer}.* files — ${s.compliance}% compliance<span class="type-badge pattern">skill gap</span></div>
+        <div class="action">${s.suggestion}</div>
+      </div>`;
+  });
+} else {
+  skillSugEl.innerHTML = '<div class="empty">All layers have good pattern compliance</div>';
+}
+
+
+
+
+
+// ─── CLAUDE.md Improvements ───
+const claudeImps = [{"section": "Common File Locations (NEW)", "severity": "high", "issue": "Agents search for 10 symbols repeatedly (172 total grep calls). No file location guide exists in CLAUDE.md.", "suggestion": "## Common File Locations\\n\\nWhen searching for these symbols, look here first:\\n\\n| Symbol | Location |\\n|---|---|\\n| `FE_ADMIN_API_V1_URL` | `packages/shared-fe/src/constants/app.ts` |\\n| `campaign` | `TODO: resolve with grep` |\\n| `startedAt` | `TODO: resolve with grep` |\\n| `campaigns` | `TODO: resolve with grep` |\\n| `proctoring` | `TODO: resolve with grep` |\\n| `createMockEndpoint` | `packages/shared-fe/src/api/*/*.mock.ts \u2014 helper used in all mock files` |\\n| `ADMIN_API_V1_URL` | `packages/shared-fe/src/constants/app.ts (FE) or .env (BE)` |\\n| `trustScore` | `TODO: resolve with grep` |\\n| `class Request` | `TODO: resolve with grep` |\\n| `handlers` | `packages/shared-fe/src/api/*/*.mock.ts \u2014 exported MSW handlers array` |\\n", "impact": "~172 fewer grep calls across sessions"}, {"section": "Subagent Delegation \u2192 Model selection", "severity": "medium", "issue": "Model selection rules exist but are frequently violated: 4 Explore agents used opus (rule says haiku); 7 code-gen agents used haiku (rule says sonnet+); 70 agents inherited model (rule says always specify)", "suggestion": "Add enforcement note: **CRITICAL: Never spawn Explore with opus. Never spawn code-gen agents with haiku. Always pass model= explicitly \u2014 never rely on inheritance.**", "impact": "~$520.30 cost savings + better quality"}, {"section": "Import Path Aliases", "severity": "medium", "issue": "Agents searched for API URL constants 47 times. The Import Path Aliases section has examples but not FE constants.", "suggestion": "Add to Import Path Aliases examples:\\n```typescript\\n// Frontend constants\\nimport {{ FE_ADMIN_API_V1_URL, FE_ACCOUNT_API_V1_URL }} from '@packages/shared-fe/constants/app';\\n```", "impact": "~47 fewer URL constant searches"}];
+const claudeImpEl = document.getElementById('claudeImprovements');
+if (claudeImps.length) {
+  claudeImps.forEach(imp => {
+    const sevClass = imp.severity;
+    const sevLabel = {high: 'HIGH', medium: 'MED', low: 'LOW'}[imp.severity];
+    const sevColor = {high: C.red, medium: C.yellow, low: C.blue}[imp.severity];
+
+    // Format the suggestion as a pre block for copy-pasting
+    const suggestionHtml = imp.suggestion.replace(/\\n/g, '\n');
+
+    claudeImpEl.innerHTML += `
+      <div class="rec ${sevClass}" style="margin-bottom:14px">
+        <div class="title">
+          <span style="color:${sevColor};font-size:10px;font-weight:700;margin-right:6px">[$${sevLabel}]</span>
+          ${imp.section}
+        </div>
+        <div class="detail" style="margin:6px 0">${imp.issue}</div>
+        <div style="font-size:11px;color:#58a6ff;margin-bottom:6px">Expected impact: ${imp.impact}</div>
+        <div style="background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:12px;font-family:monospace;font-size:11px;white-space:pre-wrap;line-height:1.6;color:#c9d1d9;max-height:300px;overflow-y:auto">${suggestionHtml}</div>
+      </div>`;
+  });
+} else {
+  claudeImpEl.innerHTML = '<div class="rec ok-sev"><div class="title">CLAUDE.md looks comprehensive</div><div class="detail">No data-driven improvements found. Keep collecting data for future analysis.</div></div>';
+}
+</script>
+</body>
+</html>
